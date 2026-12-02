@@ -1,17 +1,13 @@
 use actix_web::{
     HttpResponse, ResponseError,
     http::StatusCode,
-    web::{self, Json},
+    web::{self, Json, ReqData},
 };
-use anyhow::Context;
-use sqlx::PgPool;
+use sqlx::{Executor, PgPool, Postgres, Transaction};
+use uuid::Uuid;
 
 use crate::{
-    authentication::get_stored_username,
-    constants::TXT_TECHNICAL_ERROR,
-    domain::{common::SuccessResponse, subscriber::ValidEmail},
-    email_client::EmailClient,
-    middleware::UserId,
+    constants::TXT_TECHNICAL_ERROR, domain::common::SuccessResponse, middleware::UserId,
     utils::error_chain_fmt,
 };
 
@@ -19,10 +15,6 @@ use crate::{
 pub struct NewsletterBody {
     title: String,
     content: String,
-}
-
-struct ConfirmedSubscriber {
-    email: ValidEmail,
 }
 
 #[derive(thiserror::Error)]
@@ -63,45 +55,30 @@ impl ResponseError for PublishError {
     }
 }
 
-#[tracing::instrument(
-    name = "Publish a newsletter issue",
-    skip_all,
-    fields(username=tracing::field::Empty, user_id=tracing::field::Empty)
-)]
+#[tracing::instrument(name = "Publish a newsletter issue", skip_all)]
 pub async fn publish_newsletter(
     body: web::Json<NewsletterBody>,
     db: web::Data<PgPool>,
-    email_client: web::Data<EmailClient>,
-    user_id: web::ReqData<UserId>,
+    user_id: ReqData<UserId>,
 ) -> Result<HttpResponse, PublishError> {
     let user_id = user_id.into_inner();
-    let username = get_stored_username(*user_id, &db)
+    let mut transaction = db
+        .begin()
         .await
-        .map_err(PublishError::UnexpectedError)?;
+        .map_err(|e| PublishError::UnexpectedError(anyhow::anyhow!(e)))?;
 
-    tracing::Span::current().record("username", tracing::field::display(&username));
-    tracing::Span::current().record("user_id", tracing::field::display(*user_id));
+    let issue_id = insert_newsletter_issue(&mut transaction, &body.title, &body.content, user_id)
+        .await
+        .map_err(|e| PublishError::UnexpectedError(anyhow::anyhow!(e)))?;
 
-    let confirmed_subscribers = get_confirmed_subscribers(&db).await?;
-    for subscriber in confirmed_subscribers {
-        match subscriber {
-            Ok(subscriber) => {
-                email_client
-                    .send_email(&subscriber.email, &body.title, &body.content)
-                    .await
-                    .with_context(|| {
-                        format!("Failed to send newsletter issue to {}", subscriber.email)
-                    })?;
-            }
-            Err(error) => {
-                tracing::warn!(
-                    error.cause_chain = ?error,
-                    "Skipping a confirmed subscriber. \
-                    Their stored contact details are invalid"
-                );
-            }
-        }
-    }
+    enqueue_delivery_tasks(&mut transaction, issue_id)
+        .await
+        .map_err(|e| PublishError::UnexpectedError(anyhow::anyhow!(e)))?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|e| PublishError::UnexpectedError(anyhow::anyhow!(e)))?;
 
     let response = HttpResponse::build(StatusCode::OK).json(Json(SuccessResponse {
         success: true,
@@ -112,27 +89,55 @@ pub async fn publish_newsletter(
     Ok(response)
 }
 
-#[tracing::instrument(name = "Get confirmed subscribers", skip_all)]
-async fn get_confirmed_subscribers(
-    db: &PgPool,
-) -> anyhow::Result<Vec<Result<ConfirmedSubscriber, anyhow::Error>>, anyhow::Error> {
-    let rows = sqlx::query!(
+#[tracing::instrument(skip_all)]
+async fn insert_newsletter_issue(
+    transaction: &mut Transaction<'_, Postgres>,
+    title: &str,
+    content: &str,
+    user_id: UserId,
+) -> Result<Uuid, sqlx::Error> {
+    let newsletter_issue_id = Uuid::new_v4();
+    let query = sqlx::query!(
         r#"
-            SELECT email
+            INSERT INTO newsletter_issues(
+                newsletter_issue_id,
+                title,
+                content,
+                published_at,
+                user_id
+            )
+            VALUES ($1, $2, $3, now(), $4)
+        "#,
+        newsletter_issue_id,
+        title,
+        content,
+        *user_id,
+    );
+
+    transaction.execute(query).await?;
+
+    Ok(newsletter_issue_id)
+}
+
+#[tracing::instrument(skip_all)]
+async fn enqueue_delivery_tasks(
+    transaction: &mut Transaction<'_, Postgres>,
+    newsletter_issue_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    let query = sqlx::query!(
+        r#"
+            INSERT INTO issue_delivery_queue(
+                newsletter_issue_id,
+                subscriber_email
+            )
+            SELECT $1, email
             FROM subscriptions
             WHERE status = 'confirmed'
         "#,
-    )
-    .fetch_all(db)
-    .await?;
+        newsletter_issue_id,
+    );
 
-    let confirmed_subscribers = rows
-        .into_iter()
-        .map(|r| match ValidEmail::parse(r.email) {
-            Ok(email) => Ok(ConfirmedSubscriber { email }),
-            Err(error) => Err(anyhow::anyhow!(error)),
-        })
-        .collect();
+    transaction.execute(query).await?;
 
-    Ok(confirmed_subscribers)
+    Ok(())
 }

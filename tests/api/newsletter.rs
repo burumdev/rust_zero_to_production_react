@@ -1,17 +1,34 @@
+use fake::{
+    Fake,
+    faker::{internet::en::SafeEmail, name::en::Name},
+};
 use linkify::{LinkFinder, LinkKind};
 use uuid::Uuid;
+use wiremock::{
+    Mock, MockBuilder, ResponseTemplate,
+    matchers::{self, method},
+};
 use zero2prod::{domain::common::SuccessResponse, email_client::EmailSuccessResponse};
 
 use crate::helpers::{TestApp, spawn_app, wait_secs};
 
+fn when_sending_an_email() -> MockBuilder {
+    Mock::given(matchers::header_exists("Api-Token")).and(method("POST"))
+}
+
 async fn create_unconfirmed_subscriber(test_app: &TestApp) -> reqwest::Response {
     // Create an unconfirmed (default) subscriber
-    let body = "{\"name\":\"Chuck Norris\",\"email\":\"chuck.norris@gmail.com\"}";
+    let name: String = Name().fake();
+    let email: String = SafeEmail().fake();
+    let body = serde_json::json!({
+        "name": name,
+        "email": email,
+    });
 
     // We're unwrapping here because we don't test this functionality here.
     // Posting subscriptions and email sending should be working at this point.
     let response = test_app
-        .post_subscriptions(body)
+        .post_subscriptions(&body.to_string())
         .await
         .error_for_status()
         .unwrap();
@@ -178,4 +195,47 @@ async fn it_handles_concurrent_form_submissions_gracefully() {
         response1.text().await.unwrap(),
         response2.text().await.unwrap()
     );
+}
+
+//#[tokio::test]
+async fn it_on_error_does_not_send_duplicate_newsletter_deliveries() {
+    let test_app = spawn_app().await;
+
+    let newsletter_body = serde_json::json!({
+        "title": "Newsletter Mock Title",
+        "content": "Newsletter Mock Body",
+    });
+
+    create_confirmed_subscriber(&test_app).await;
+    create_confirmed_subscriber(&test_app).await;
+
+    test_app.test_user.login(&test_app).await;
+
+    when_sending_an_email()
+        .respond_with(ResponseTemplate::new(200))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&test_app.email_server)
+        .await;
+    when_sending_an_email()
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&test_app.email_server)
+        .await;
+
+    let response = test_app
+        .post_newsletters(newsletter_body.clone(), None)
+        .await;
+    assert_eq!(response.status().as_u16(), 500);
+
+    when_sending_an_email()
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .named("Delivery retry")
+        .mount(&test_app.email_server)
+        .await;
+
+    let response = test_app.post_newsletters(newsletter_body, None).await;
+    assert_eq!(response.status().as_u16(), 200);
 }
