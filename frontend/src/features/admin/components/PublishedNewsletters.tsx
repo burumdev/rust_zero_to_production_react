@@ -38,8 +38,7 @@ const PublishedNewsletters: React.FC = () => {
 
   return (
     <div className="p-4">
-      <h1>Published Newsletters</h1>
-      {isFetching && <p>Loading...</p>}
+      <h1>Published Newsletters{isFetching ? ' (Loading...)' : ''}</h1>
       {isSuccess && newslettersData && (
         <div className="mt-4 table text-xs w-full">
           <div className="table-header-group font-bold">

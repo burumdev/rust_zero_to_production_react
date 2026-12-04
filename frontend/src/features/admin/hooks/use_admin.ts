@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   getAdminPublishedNewsletters,
@@ -15,7 +15,7 @@ import type {
 } from '@admin/admin_types';
 
 import useIdempotencyKey from '../../../hooks/useIdempotencyKey';
-import { RETRY_DEFAULT } from '../../../constants';
+import { REFETCH_DEFAULT_MS, RETRY_DEFAULT } from '../../../constants';
 
 export const useAdminLogin = () => {
   return useMutation({
@@ -57,14 +57,18 @@ export const useAdminChangePassword = () => {
 
 export const useAdminPublishNewsletter = () => {
   const idemKey = useIdempotencyKey();
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationKey: ['adminPublishNewsletter'],
     mutationFn: (payload: AdminPublishNewsletterRequest) =>
       postAdminPublishNewsletter(payload, idemKey.getOrCreateKey()),
     retry: RETRY_DEFAULT,
-    onSuccess: () => {
+    onSuccess: async () => {
       idemKey.clearKey();
+      await queryClient.invalidateQueries({
+        queryKey: ['adminPublishedNewsletters'],
+      });
     },
   });
 };
@@ -74,5 +78,6 @@ export const useAdminPublishedNewsletters = () => {
     queryKey: ['adminPublishedNewsletters'],
     queryFn: getAdminPublishedNewsletters,
     retry: RETRY_DEFAULT,
+    refetchInterval: REFETCH_DEFAULT_MS,
   });
 };
