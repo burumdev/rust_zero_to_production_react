@@ -1,6 +1,7 @@
 import type { AdminPublishNewsletterRequest } from '@admin/admin_types';
 import { useAdminPublishNewsletter } from '@admin/hooks/use_admin';
 import Button from '@components/Button';
+import TextAreaInput from '@components/TextAreaInput';
 import TextInput from '@components/TextInput';
 import useFormValidator, {
   type ValidationRuleSet,
@@ -71,7 +72,7 @@ const PublishNewsletter: React.FC = () => {
   }, [formData, isFormValid]);
 
   return (
-    <div className="p-4 step-box bg-darkgray">
+    <div className="p-4 w-[50%] self-center">
       <h1>Publish Newsletter</h1>
       <div className="text-darkgray">
         <div className="mt-6 h-forminput">
@@ -85,12 +86,13 @@ const PublishNewsletter: React.FC = () => {
             errorStr={formErrors['title']?.[0].errorStr}
           />
         </div>
-        <div className="mt-6 h-forminput">
-          <TextInput
+        <div className="mt-6 h-unset">
+          <TextAreaInput
             placeholder="Content*"
             onChange={(e: any) => setFormField('content', e.target.value)}
             value={formData.content}
             errorStr={formErrors['content']?.[0].errorStr}
+            rows={4}
           />
         </div>
         <div

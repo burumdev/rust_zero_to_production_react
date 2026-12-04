@@ -3,9 +3,11 @@ import PublishNewsletter from './PublishNewsletter';
 
 const NewslettersTab = () => {
   return (
-    <div className="w-full h-full mt-4 px-4 grid grid-cols-2 gap-4">
-      <PublishedNewsletters />
-      <PublishNewsletter />
+    <div className="w-full h-full mt-4 px-4">
+      <div className="w-full h-full step-box bg-darkgray flex flex-col">
+        <PublishNewsletter />
+        <PublishedNewsletters />
+      </div>
     </div>
   );
 };

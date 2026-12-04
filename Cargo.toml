@@ -15,7 +15,7 @@ actix-cors = "0.7.2"
 actix-files = "0.7.2"
 actix-web = "4"
 anyhow = "1.0.104"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
 config = "0.15.27"
 dotenvy = "0.15.7"
 rand = { version = "0.10.3", features = ["std_rng"] }

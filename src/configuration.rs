@@ -52,6 +52,7 @@ pub struct ApplicationConfiguration {
     pub environment: AppEnvironment,
     pub hmac_secret: SecretString,
     pub redis_uri: SecretString,
+    pub session_timeout_secs: usize,
 }
 
 #[derive(serde::Deserialize, Clone)]

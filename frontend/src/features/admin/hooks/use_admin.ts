@@ -1,6 +1,7 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import {
+  getAdminPublishedNewsletters,
   postAdminChangePassword,
   postAdminLogin,
   postAdminLogout,
@@ -65,5 +66,13 @@ export const useAdminPublishNewsletter = () => {
     onSuccess: () => {
       idemKey.clearKey();
     },
+  });
+};
+
+export const useAdminPublishedNewsletters = () => {
+  return useQuery({
+    queryKey: ['adminPublishedNewsletters'],
+    queryFn: getAdminPublishedNewsletters,
+    retry: RETRY_DEFAULT,
   });
 };

@@ -19,7 +19,9 @@ use crate::{
     },
     routes::{
         admin_dashboard::{
-            logout::log_out, newsletters::publish_newsletter, password::change_password,
+            logout::log_out,
+            newsletters::{get_published_newsletters, publish_newsletter},
+            password::change_password,
         },
         csrf_cookie::csrf_cookie,
         health_check::health_check,
@@ -71,6 +73,7 @@ impl Application {
             configuration.application.environment,
             configuration.application.hmac_secret,
             configuration.application.redis_uri,
+            configuration.application.session_timeout_secs,
         )
         .await?;
 
@@ -93,6 +96,7 @@ pub fn get_connection_pool(configuration: &DatabaseConfiguration) -> PgPool {
 pub struct ApplicationBaseUrl(pub String);
 pub struct ApplicationPort(pub u16);
 pub struct ApplicationHmacSecret(pub SecretString);
+pub struct ApplicationSessionTimeout(pub usize);
 
 #[allow(clippy::too_many_arguments)]
 async fn run(
@@ -105,6 +109,7 @@ async fn run(
     app_environment: AppEnvironment,
     hmac_secret: SecretString,
     redis_uri: SecretString,
+    session_timeout_secs: usize,
 ) -> Result<Server, anyhow::Error> {
     let db = web::Data::new(db);
     let email_client = web::Data::new(email_client);
@@ -114,6 +119,7 @@ async fn run(
     let session_key = Key::from(hmac_secret.expose_secret().as_bytes());
     let hmac_secret = web::Data::new(ApplicationHmacSecret(hmac_secret));
     let redis_store = RedisSessionStore::new(redis_uri.expose_secret()).await?;
+    let session_timeout = web::Data::new(ApplicationSessionTimeout(session_timeout_secs));
 
     let server = HttpServer::new(move || {
         let cors = Cors::default()
@@ -126,7 +132,7 @@ async fn run(
                 HeaderName::from_str("Idempotency-Key").unwrap(),
             ])
             .supports_credentials()
-            .max_age(3600);
+            .max_age(session_timeout_secs);
 
         App::new()
             .wrap(from_fn(csrf_middleware))
@@ -145,11 +151,28 @@ async fn run(
                     .route("/login", web::post().to(login))
                     .service(
                         web::scope("/admin")
-                            .wrap(from_fn(idempotency_middleware))
                             .wrap(from_fn(auth_middleware))
-                            .route("/newsletters", web::post().to(publish_newsletter))
-                            .route("/password", web::post().to(change_password))
-                            .route("/logout", web::post().to(log_out)),
+                            .route(
+                                "/newsletters/published",
+                                web::get().to(get_published_newsletters),
+                            )
+                            // Individual service factories for routes using idempotency_middleware
+                            // because web::group() method is not merged to actix-web yet :(
+                            .service(
+                                web::resource("/newsletters")
+                                    .wrap(from_fn(idempotency_middleware))
+                                    .route(web::post().to(publish_newsletter)),
+                            )
+                            .service(
+                                web::resource("/password")
+                                    .wrap(from_fn(idempotency_middleware))
+                                    .route(web::post().to(change_password)),
+                            )
+                            .service(
+                                web::resource("/logout")
+                                    .wrap(from_fn(idempotency_middleware))
+                                    .route(web::post().to(log_out)),
+                            ),
                     ),
             )
             .app_data(db.clone())
@@ -158,6 +181,7 @@ async fn run(
             .app_data(app_port.clone())
             .app_data(environment.clone())
             .app_data(hmac_secret.clone())
+            .app_data(session_timeout.clone())
             .service(
                 Files::new("/", "./frontend/dist")
                     .index_file("index.html")

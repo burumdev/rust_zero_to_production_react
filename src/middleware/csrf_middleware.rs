@@ -13,7 +13,10 @@ use hmac::{Hmac, KeyInit, Mac};
 use secrecy::ExposeSecret;
 use sha2::Sha256;
 
-use crate::startup::ApplicationHmacSecret;
+use crate::{
+    constants::TXT_TECHNICAL_ERROR,
+    startup::{ApplicationHmacSecret, ApplicationSessionTimeout},
+};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -22,7 +25,11 @@ pub async fn csrf_middleware(
     next: Next<impl MessageBody>,
 ) -> Result<ServiceResponse<impl MessageBody>, Error> {
     let Some(hmac_secret) = req.app_data::<web::Data<ApplicationHmacSecret>>() else {
-        return Err(ErrorInternalServerError("An internal error occured."));
+        return Err(ErrorInternalServerError(TXT_TECHNICAL_ERROR));
+    };
+
+    let Some(session_timeout) = req.app_data::<web::Data<ApplicationSessionTimeout>>() else {
+        return Err(ErrorInternalServerError(TXT_TECHNICAL_ERROR));
     };
 
     let hmac_secret = hmac_secret.get_ref().0.expose_secret().to_owned();
@@ -51,7 +58,9 @@ pub async fn csrf_middleware(
         let cookie_token = req.cookie("csrf_token").map(|c| c.value().to_string());
 
         let is_valid = match (header_token, cookie_token) {
-            (Some(ht), Some(ct)) if ht == ct => verify_csrf_token(ht, &hmac_secret),
+            (Some(ht), Some(ct)) if ht == ct => {
+                verify_csrf_token(ht, &hmac_secret, session_timeout.get_ref().0)
+            }
             _ => false,
         };
 
@@ -63,7 +72,7 @@ pub async fn csrf_middleware(
     }
 }
 
-fn verify_csrf_token(token: &str, hmac_secret: &str) -> bool {
+fn verify_csrf_token(token: &str, hmac_secret: &str, session_timeout: usize) -> bool {
     let parts: Vec<&str> = token.split(".").collect();
 
     if parts.len() != 2 {
@@ -77,7 +86,7 @@ fn verify_csrf_token(token: &str, hmac_secret: &str) -> bool {
         return false;
     };
 
-    if Utc::now().timestamp() - timestamp > 3600 {
+    if Utc::now().timestamp() - timestamp > session_timeout as i64 {
         return false;
     }
 

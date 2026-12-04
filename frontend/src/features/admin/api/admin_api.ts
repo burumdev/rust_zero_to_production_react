@@ -2,6 +2,7 @@ import type {
   AdminChangePasswordRequest,
   AdminLoginRequest,
   AdminPublishNewsletterRequest,
+  PublishedNewslettersResponse,
 } from '@admin/admin_types';
 import { apiFetch } from '@utils/api_client';
 import type { MutationResponse } from '../../../common_types';
@@ -49,4 +50,10 @@ export const postAdminPublishNewsletter = async (
     },
     idemKey,
   );
+};
+
+export const getAdminPublishedNewsletters = async () => {
+  return apiFetch<PublishedNewslettersResponse>('admin/newsletters/published', {
+    method: 'GET',
+  });
 };

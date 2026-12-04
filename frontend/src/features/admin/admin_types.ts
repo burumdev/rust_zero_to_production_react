@@ -13,3 +13,15 @@ export type AdminPublishNewsletterRequest = {
   title: string;
   content: string;
 };
+
+export type PublishedNewsletter = {
+  title: string;
+  content: string;
+  published_at: string;
+  sent_at: string | null;
+  admin_username: string;
+};
+
+export type PublishedNewslettersResponse = {
+  newsletters: PublishedNewsletter[];
+};
