@@ -2,7 +2,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde_aux::field_attributes::deserialize_number_from_string;
 use sqlx::postgres::PgConnectOptions;
 
-use crate::domain::subscriber::ValidEmail;
+use crate::{domain::subscriber::ValidEmail, email_client::EmailClient};
 
 #[derive(serde::Deserialize, Clone)]
 pub struct Configuration {
@@ -90,6 +90,20 @@ pub struct EmailClientConfiguration {
 }
 
 impl EmailClientConfiguration {
+    pub fn client(self) -> EmailClient {
+        let sender_email = self.sender().expect("Invalid sender email address.");
+        let timeout = self.timeout();
+
+        EmailClient::new(
+            self.base_url,
+            sender_email,
+            "Tyrell Corporation".to_owned(),
+            self.authorization_token,
+            timeout,
+            self.sandbox_id,
+            self.sandbox_base_url,
+        )
+    }
     pub fn sender(&self) -> Result<ValidEmail, String> {
         ValidEmail::parse(self.sender_email.clone())
     }

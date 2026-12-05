@@ -5,9 +5,7 @@ use tracing::{Span, field::display};
 use uuid::Uuid;
 
 use crate::{
-    configuration::{Configuration, EmailClientConfiguration},
-    domain::subscriber::ValidEmail,
-    email_client::EmailClient,
+    configuration::Configuration, domain::subscriber::ValidEmail, email_client::EmailClient,
     startup::get_connection_pool,
 };
 
@@ -19,32 +17,7 @@ struct NewsletterIssue {
 pub async fn run_worker_until_stopped(configuration: Configuration) -> Result<(), anyhow::Error> {
     let db = get_connection_pool(&configuration.database);
 
-    let sender_email = configuration
-        .email_client
-        .sender()
-        .expect("Invalid sender email address.");
-
-    let timeout = configuration.email_client.timeout();
-    let EmailClientConfiguration {
-        base_url,
-        sandbox_base_url,
-        sender_email: _,
-        authorization_token,
-        timeout_milliseconds: _,
-        sandbox_id,
-    } = configuration.email_client;
-
-    let email_client = EmailClient::new(
-        base_url,
-        sender_email,
-        "Tyrell Corporation Worker".to_owned(),
-        authorization_token,
-        timeout,
-        sandbox_id,
-        sandbox_base_url,
-    );
-
-    worker_loop(db, email_client).await
+    worker_loop(db, configuration.email_client.client()).await
 }
 
 async fn worker_loop(db: PgPool, email_client: EmailClient) -> Result<(), anyhow::Error> {

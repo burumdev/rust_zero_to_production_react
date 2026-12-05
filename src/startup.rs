@@ -40,21 +40,7 @@ impl Application {
     pub async fn build(configuration: Configuration) -> Result<Self, anyhow::Error> {
         let db = get_connection_pool(&configuration.database);
 
-        let sender_email = configuration
-            .email_client
-            .sender()
-            .expect("Invalid sender email.");
-
-        let timeout = configuration.email_client.timeout();
-        let email_client = EmailClient::new(
-            configuration.email_client.base_url,
-            sender_email,
-            "Tyrell Corporation".to_string(),
-            configuration.email_client.authorization_token,
-            timeout,
-            configuration.email_client.sandbox_id,
-            configuration.email_client.sandbox_base_url,
-        );
+        let email_client = configuration.email_client.client();
 
         let address = format!(
             "{}:{}",

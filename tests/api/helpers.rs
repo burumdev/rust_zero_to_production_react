@@ -191,16 +191,6 @@ pub async fn spawn_app() -> TestApp {
     let port = app.port();
     let _ = tokio::spawn(app.run_until_stopped());
 
-    let email_client = EmailClient::new(
-        configuration.email_client.base_url.clone(),
-        configuration.email_client.sender().unwrap(),
-        "Tyrell Corporation Testing Department".to_owned(),
-        configuration.email_client.authorization_token.clone(),
-        configuration.email_client.timeout(),
-        configuration.email_client.sandbox_id,
-        configuration.email_client.sandbox_base_url.clone(),
-    );
-
     let api_client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .cookie_store(true)
@@ -225,7 +215,7 @@ pub async fn spawn_app() -> TestApp {
     let test_app = TestApp {
         address,
         db: get_connection_pool(&configuration.database),
-        email_client,
+        email_client: configuration.email_client.client(),
         email_server,
         test_user: TestUser::generate(),
         api_client,
