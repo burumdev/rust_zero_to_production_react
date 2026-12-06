@@ -14,6 +14,11 @@ struct NewsletterIssue {
     content: String,
 }
 
+pub enum ExecutionOutcome {
+    TaskCompleted,
+    EmptyQueue,
+}
+
 pub async fn run_worker_until_stopped(configuration: Configuration) -> Result<(), anyhow::Error> {
     let db = get_connection_pool(&configuration.database);
 
@@ -54,11 +59,6 @@ async fn get_issue(db: &PgPool, issue_id: Uuid) -> Result<Option<NewsletterIssue
     Ok(issue)
 }
 
-enum ExecutionOutcome {
-    TaskCompleted,
-    EmptyQueue,
-}
-
 #[tracing::instrument(
     skip_all,
     fields(
@@ -67,7 +67,7 @@ enum ExecutionOutcome {
     ),
     err
 )]
-async fn try_execute_task(
+pub async fn try_execute_task(
     db: &PgPool,
     email_client: &EmailClient,
 ) -> Result<ExecutionOutcome, anyhow::Error> {

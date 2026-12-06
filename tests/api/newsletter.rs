@@ -91,8 +91,11 @@ async fn it_doesnt_deliver_newsletters_to_unconfirmed_subscribers() {
 
     // The request should return 200 as it will silently avoid sending
     // newsletters to unconfirmed subscribers.
-    // To test correctly, check email inbox to see if any emails are sent to Chuck Norris
+    // To test correctly, check email inbox to see if
+    // any emails are sent to the unconfirmed subscriber created above
     assert_eq!(response.status().as_u16(), 200);
+
+    test_app.dispatch_all_pending_emails().await;
 }
 
 #[tokio::test]
@@ -112,6 +115,8 @@ async fn it_delivers_newsletters_to_confirmed_subscribers() {
     let response = test_app.post_newsletters(newsletter_body, None).await;
 
     assert_eq!(response.status().as_u16(), 200);
+
+    test_app.dispatch_all_pending_emails().await;
 }
 
 #[tokio::test]
@@ -155,8 +160,8 @@ async fn it_idempotently_handles_newsletter_creation() {
     assert_eq!(response.status().as_u16(), 200);
 
     let newsletter_body = serde_json::json!({
-        "title": "Newsletter Title",
-        "content": "Newsletter content as plain text",
+        "title": "Newsletter Title Idempotent",
+        "content": "Newsletter content as plain text idempotent",
         "idempotency_key": &uuid::Uuid::new_v4().to_string()
     });
 
@@ -169,6 +174,8 @@ async fn it_idempotently_handles_newsletter_creation() {
         .post_newsletters(newsletter_body.clone(), None)
         .await;
     assert_eq!(response.status().as_u16(), 200);
+
+    test_app.dispatch_all_pending_emails().await;
 }
 
 #[tokio::test]
@@ -179,8 +186,8 @@ async fn it_handles_concurrent_form_submissions_gracefully() {
     test_app.test_user.login(&test_app).await;
 
     let newsletter_request_body = serde_json::json!({
-        "title": "Newsletter title",
-        "content": "Newsletter body as plain text",
+        "title": "Newsletter Title Graceful",
+        "content": "Newsletter body as plain text graceful.",
     });
 
     let idem_key = Uuid::new_v4().to_string();
@@ -189,6 +196,8 @@ async fn it_handles_concurrent_form_submissions_gracefully() {
     let response2 = test_app.post_newsletters(newsletter_request_body, Some(idem_key));
 
     let (response1, response2) = tokio::join!(response1, response2);
+
+    test_app.dispatch_all_pending_emails().await;
 
     assert_eq!(response1.status(), response2.status());
     assert_eq!(

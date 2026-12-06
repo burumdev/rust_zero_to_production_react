@@ -9,6 +9,7 @@ use zero2prod::{
     authentication::compute_password_hash,
     configuration::{DatabaseConfiguration, get_configuration},
     email_client::EmailClient,
+    issue_delivery_worker::{ExecutionOutcome, try_execute_task},
     startup::{Application, get_connection_pool},
     telemetry::{get_subscriber, init_subscriber},
 };
@@ -24,6 +25,17 @@ pub struct TestApp {
 }
 
 impl TestApp {
+    pub async fn dispatch_all_pending_emails(&self) {
+        loop {
+            if let ExecutionOutcome::EmptyQueue = try_execute_task(&self.db, &self.email_client)
+                .await
+                .unwrap()
+            {
+                break;
+            }
+        }
+    }
+
     pub async fn post_change_password(&self, json_str: &str) -> reqwest::Response {
         let response = self
             .api_client
