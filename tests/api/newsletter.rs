@@ -21,13 +21,11 @@ async fn create_unconfirmed_subscriber(test_app: &TestApp) -> reqwest::Response 
 
     // We're unwrapping here because we don't test this functionality here.
     // Posting subscriptions and email sending should be working at this point.
-    let response = test_app
+    test_app
         .post_subscriptions(&body.to_string())
         .await
         .error_for_status()
-        .unwrap();
-
-    response
+        .unwrap()
 }
 
 async fn create_confirmed_subscriber(test_app: &TestApp) -> reqwest::Response {
@@ -35,7 +33,7 @@ async fn create_confirmed_subscriber(test_app: &TestApp) -> reqwest::Response {
     // in the format: {success: bool, message_ids: [message_id]}
     // We then send another request to email testing api with the message_id
     // for the contents of the email in the inbox.
-    let response = create_unconfirmed_subscriber(&test_app).await;
+    let response = create_unconfirmed_subscriber(test_app).await;
     let json: SuccessResponse = response.json().await.unwrap();
     let data: EmailSuccessResponse = serde_json::from_value(json.data.unwrap()).unwrap();
     let message_id = data.message_ids[0].clone();

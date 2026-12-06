@@ -35,32 +35,26 @@ impl TestApp {
     }
 
     pub async fn post_change_password(&self, json_str: &str) -> reqwest::Response {
-        let response = self
-            .api_client
-            .post(&format!("{}/api/admin/password", &self.address))
+        self.api_client
+            .post(format!("{}/api/admin/password", self.address))
             .header("Content-Type", "application/json")
             .header("X-CSRF-Token", self.csrf_token.as_str())
             .header("Idempotency-Key", Uuid::new_v4().to_string())
             .body(json_str.to_owned())
             .send()
             .await
-            .expect("Failed to execute request.");
-
-        response
+            .expect("Failed to execute request.")
     }
 
     pub async fn post_logout(&self) -> reqwest::Response {
-        let response = self
-            .api_client
-            .post(&format!("{}/api/admin/logout", &self.address))
+        self.api_client
+            .post(format!("{}/api/admin/logout", self.address))
             .header("Content-Type", "application/json")
             .header("X-CSRF-Token", self.csrf_token.as_str())
             .header("Idempotency-Key", Uuid::new_v4().to_string())
             .send()
             .await
-            .expect("Failed to execute request.");
-
-        response
+            .expect("Failed to execute request.")
     }
 
     // The function takes an optional idempotency key as input
@@ -73,47 +67,39 @@ impl TestApp {
         idem_key: Option<String>,
     ) -> reqwest::Response {
         let idem_key = idem_key.unwrap_or(Uuid::new_v4().to_string());
-        let response = self
-            .api_client
-            .post(format!("{}/api/admin/newsletters", &self.address))
+
+        self.api_client
+            .post(format!("{}/api/admin/newsletters", self.address))
             .header("X-CSRF-Token", self.csrf_token.as_str())
             .header("Idempotency-Key", idem_key)
             .json(&body)
             .send()
             .await
-            .expect("Failed to execute request.");
-
-        response
+            .expect("Failed to execute request.")
     }
 
     pub async fn post_login(&self, json_str: &str) -> reqwest::Response {
-        let response = self
-            .api_client
-            .post(&format!("{}/api/login", &self.address))
+        self.api_client
+            .post(format!("{}/api/login", self.address))
             .header("Content-Type", "application/json")
             .header("X-CSRF-Token", self.csrf_token.as_str())
             .header("Idempotency-Key", Uuid::new_v4().to_string())
             .body(json_str.to_owned())
             .send()
             .await
-            .expect("Failed to execute request.");
-
-        response
+            .expect("Failed to execute request.")
     }
 
     pub async fn post_subscriptions(&self, json_str: &str) -> reqwest::Response {
-        let response = self
-            .api_client
-            .post(&format!("{}/api/subscriptions", &self.address))
+        self.api_client
+            .post(format!("{}/api/subscriptions", self.address))
             .header("Content-Type", "application/json")
             .header("X-CSRF-Token", self.csrf_token.as_str())
             .header("Idempotency-Key", Uuid::new_v4().to_string())
             .body(json_str.to_owned())
             .send()
             .await
-            .expect("Failed to execute request.");
-
-        response
+            .expect("Failed to execute request.")
     }
 }
 
@@ -198,6 +184,7 @@ pub async fn spawn_app() -> TestApp {
         .expect("Failed to build application");
 
     let port = app.port();
+    #[allow(clippy::let_underscore_future)]
     let _ = tokio::spawn(app.run_until_stopped());
 
     let api_client = reqwest::Client::builder()
@@ -209,7 +196,7 @@ pub async fn spawn_app() -> TestApp {
     let address = format!("http://localhost:{}", port);
     // Hit the server once on homepage to store csrf cookie
     let response = api_client
-        .get(format!("{}", address))
+        .get(address.clone())
         .send()
         .await
         .expect("Could not send initial request to server for csrf_cookie");
