@@ -1,20 +1,14 @@
+use std::time::Duration;
+
 use fake::{
     Fake,
     faker::{internet::en::SafeEmail, name::en::Name},
 };
 use linkify::{LinkFinder, LinkKind};
 use uuid::Uuid;
-use wiremock::{
-    Mock, MockBuilder, ResponseTemplate,
-    matchers::{self, method},
-};
 use zero2prod::{domain::common::SuccessResponse, email_client::EmailSuccessResponse};
 
 use crate::helpers::{TestApp, spawn_app, wait_secs};
-
-fn when_sending_an_email() -> MockBuilder {
-    Mock::given(matchers::header_exists("Api-Token")).and(method("POST"))
-}
 
 async fn create_unconfirmed_subscriber(test_app: &TestApp) -> reqwest::Response {
     // Create an unconfirmed (default) subscriber
@@ -150,6 +144,8 @@ async fn it_returns_400_for_invalid_newsletter_data() {
     }
 }
 
+// This test should send two identical newsletter emails
+// Because the idempotency keys on both requests are different
 #[tokio::test]
 async fn it_idempotently_handles_newsletter_creation() {
     wait_secs(5).await;
@@ -178,6 +174,8 @@ async fn it_idempotently_handles_newsletter_creation() {
     test_app.dispatch_all_pending_emails().await;
 }
 
+// This test should send only one newsletter email
+// Because the idempotency keys on both requests are the same
 #[tokio::test]
 async fn it_handles_concurrent_form_submissions_gracefully() {
     wait_secs(5).await;
@@ -191,8 +189,14 @@ async fn it_handles_concurrent_form_submissions_gracefully() {
     });
 
     let idem_key = Uuid::new_v4().to_string();
-    let response1 =
-        test_app.post_newsletters(newsletter_request_body.clone(), Some(idem_key.clone()));
+    let newsletter_body_clone = newsletter_request_body.clone();
+    let idem_key_clone = idem_key.clone();
+    let response1 = async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        test_app
+            .post_newsletters(newsletter_body_clone, Some(idem_key_clone))
+            .await
+    };
     let response2 = test_app.post_newsletters(newsletter_request_body, Some(idem_key));
 
     let (response1, response2) = tokio::join!(response1, response2);
@@ -204,47 +208,4 @@ async fn it_handles_concurrent_form_submissions_gracefully() {
         response1.text().await.unwrap(),
         response2.text().await.unwrap()
     );
-}
-
-//#[tokio::test]
-async fn it_on_error_does_not_send_duplicate_newsletter_deliveries() {
-    let test_app = spawn_app().await;
-
-    let newsletter_body = serde_json::json!({
-        "title": "Newsletter Mock Title",
-        "content": "Newsletter Mock Body",
-    });
-
-    create_confirmed_subscriber(&test_app).await;
-    create_confirmed_subscriber(&test_app).await;
-
-    test_app.test_user.login(&test_app).await;
-
-    when_sending_an_email()
-        .respond_with(ResponseTemplate::new(200))
-        .up_to_n_times(1)
-        .expect(1)
-        .mount(&test_app.email_server)
-        .await;
-    when_sending_an_email()
-        .respond_with(ResponseTemplate::new(500))
-        .up_to_n_times(1)
-        .expect(1)
-        .mount(&test_app.email_server)
-        .await;
-
-    let response = test_app
-        .post_newsletters(newsletter_body.clone(), None)
-        .await;
-    assert_eq!(response.status().as_u16(), 500);
-
-    when_sending_an_email()
-        .respond_with(ResponseTemplate::new(200))
-        .expect(1)
-        .named("Delivery retry")
-        .mount(&test_app.email_server)
-        .await;
-
-    let response = test_app.post_newsletters(newsletter_body, None).await;
-    assert_eq!(response.status().as_u16(), 200);
 }

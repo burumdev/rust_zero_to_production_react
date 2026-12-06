@@ -95,6 +95,7 @@ pub async fn save_response<B: MessageBody>(
     );
 
     transaction.execute(query).await?;
+    transaction.commit().await?;
 
     let http_response = response_head.set_body(body).map_into_boxed_body();
 

@@ -4,7 +4,6 @@ use secrecy::{ExposeSecret, SecretString};
 use sqlx::{Connection, PgConnection, PgPool};
 use tokio::time::sleep;
 use uuid::Uuid;
-use wiremock::MockServer;
 use zero2prod::{
     authentication::compute_password_hash,
     configuration::{DatabaseConfiguration, get_configuration},
@@ -18,7 +17,6 @@ pub struct TestApp {
     pub address: String,
     pub db: PgPool,
     pub email_client: EmailClient,
-    pub email_server: MockServer,
     pub api_client: reqwest::Client,
     pub test_user: TestUser,
     pub csrf_token: String,
@@ -80,7 +78,6 @@ impl TestApp {
             .post(format!("{}/api/admin/newsletters", &self.address))
             .header("X-CSRF-Token", self.csrf_token.as_str())
             .header("Idempotency-Key", idem_key)
-            .basic_auth(&self.test_user.username, Some(&self.test_user.password))
             .json(&body)
             .send()
             .await
@@ -222,13 +219,10 @@ pub async fn spawn_app() -> TestApp {
         .find(|cook| cook.name().contains("csrf_token"));
     let csrf_token = csrf_token.unwrap().value().to_owned();
 
-    let email_server = MockServer::start().await;
-
     let test_app = TestApp {
         address,
         db: get_connection_pool(&configuration.database),
         email_client: configuration.email_client.client(),
-        email_server,
         test_user: TestUser::generate(),
         api_client,
         csrf_token,
