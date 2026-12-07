@@ -27,6 +27,7 @@ There's also another `.env-example` for the frontend in `frontend` directory tha
 * You'll need `Node.js` and `pnpm` installed for the frontend build.
 * Run `pnpm install` in `frontend` directory to pull frontend dependencies.
 * The build script `build.rs` will automatically build the frontend with a `cargo run`, putting release artifacts in `frontend/dist`.
+* The admin account created in migration has `admin` as username and `adminpassword` as password.
 
 ## Running on the local machine (development mode)
 * Run `./scripts/init_db.sh`. Starts the db docker container. This will also migrate the database
