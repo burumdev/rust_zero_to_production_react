@@ -46,3 +46,8 @@ It is better to run email bearing tests in groups with commands like `cargo test
 Or better still run the full test suite with a single thread: `cargo test -- --test-threads=1`
 * Some tests have delays at the beginning to keep Mailtrap's API from returning 429 too many requests.
 The delay is set conservatively as 5 seconds. Tests might take some extra time because of that, but better safe than sorry.
+
+# Screenshots
+![Zero2Prod Main Screen](https://github.com/burumdev/rust_zero_to_production_react/blob/main/screenshots/zero2prodmain.jpg "Zero2Prod Main Screen")
+![Zero2Prod Admin Login](https://github.com/burumdev/rust_zero_to_production_react/blob/main/screenshots/zero2prodlogin.jpg "Zero2Prod Admin Login")
+![Zero2Prod Newsletter Admin](https://github.com/burumdev/rust_zero_to_production_react/blob/main/screenshots/zero2prodnewsletters.jpg "Zero2Prod Newsletters Admin")
